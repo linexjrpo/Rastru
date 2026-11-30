@@ -1,8 +1,8 @@
 // api/supabase.js — Vercel serverless proxy for Supabase
 // Bypasses CORS entirely — server-side calls only
 
-const SB_URL = 'https://wsjfelnpxuxvpiorupsl.supabase.co/rest/v1';
-const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndzamZlbG5weHV4dnBpb3J1cHNsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwODUxNzksImV4cCI6MjA5MzY2MTE3OX0.w27LsRWiglhPF8mNVeVV1kGgWzH2ETNbk41wlQgY39Q';
+const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '') + '/rest/v1';
+const SB_KEY = process.env.SUPABASE_ANON_KEY || '';
 
 const SB_HEADERS = {
   'apikey': SB_KEY,
@@ -15,6 +15,10 @@ module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(204).end();
+
+  if (!process.env.SUPABASE_URL || !SB_KEY) {
+    return res.status(500).json({ ok: false, error: 'Missing env SUPABASE_URL / SUPABASE_ANON_KEY' });
+  }
 
   const action = req.query.action || 'load';
 
