@@ -913,13 +913,10 @@ function showToast(ico,msg,sub){
 
 /* ── LOGIN ── */
 /* ── USER REGISTRY ──
-   OWNERS: definidos aqui com senha fixa. Veem Dev Mode + Notion Sync.
+   OWNERS: validados no servidor (api/auth.js, env OWNER_EMAILS/OWNER_PASS). Veem Dev Mode + Notion Sync.
    MEMBROS: entram com @blip.ai — senha criada no primeiro acesso (salva em localStorage).
    Ninguém sem @blip.ai entra. */
-var OWNERS=[
-  {email:'alinecristina@blip.ai',pass:'rastru2024',name:'Aline Cristina Oliveira',firstName:'Aline',isOwner:true},
-  {email:'aline@blip.ai',pass:'rastru2024',name:'Aline Cristina Oliveira',firstName:'Aline',isOwner:true}
-];
+
 
 function getMemberPass(email){
   try{var s=localStorage.getItem('rastru_pass_'+email);return s||null;}catch(e){return null;}
@@ -928,12 +925,18 @@ function setMemberPass(email,pass){
   try{localStorage.setItem('rastru_pass_'+email,pass);}catch(e){}
 }
 
+var _ownerCache={};
 function checkOwnerEmail(em){
   var e=em.trim().toLowerCase();
-  var isOwner=OWNERS.some(function(u){return u.email===e;});
   var hasSavedPass=!!getMemberPass(e);
   var pf=ge('pass-field');
-  if(pf)pf.style.display=(isOwner||hasSavedPass)?'block':'none';
+  if(pf)pf.style.display=(_ownerCache[e]||hasSavedPass)?'block':'none';
+  if(e.indexOf('@')<1||e in _ownerCache)return;
+  fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:e})})
+    .then(function(r){return r.json()}).then(function(d){
+      _ownerCache[e]=!!(d&&d.owner);
+      if(ge('login-email')&&ge('login-email').value.trim().toLowerCase()===e&&pf)pf.style.display=(_ownerCache[e]||hasSavedPass)?'block':'none';
+    }).catch(function(){});
 }
 
 function doLogin(){
@@ -945,13 +948,16 @@ function doLogin(){
 
   if(!em){err.textContent='Preencha seu e-mail.';err.style.display='block';return;}
 
-  // Owner check
-  var owner=OWNERS.find(function(u){return u.email===em});
-  if(owner){
+  // Owner check (server-side)
+  if(_ownerCache[em]){
     var pf=ge('pass-field');if(pf)pf.style.display='block';
     if(!pw){err.textContent='Informe sua senha de proprietária.';err.style.display='block';return;}
-    if(pw!==owner.pass){err.textContent='Senha incorreta.';err.style.display='block';return;}
-    loginSuccess(owner.firstName,owner.name,em,true);
+    fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em,pass:pw})})
+      .then(function(r){return r.json().then(function(d){return {s:r.status,d:d}})})
+      .then(function(x){
+        if(x.s===200&&x.d.ok){loginSuccess('Aline','Aline Cristina Oliveira',em,true);}
+        else{err.textContent=x.s===503?'Login indisponível (servidor não configurado).':'Senha incorreta.';err.style.display='block';}
+      }).catch(function(){err.textContent='Sem conexão com o servidor.';err.style.display='block';});
     return;
   }
 
